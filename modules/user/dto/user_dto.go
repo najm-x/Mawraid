@@ -14,8 +14,8 @@ var (
 		Code:    errsCode.ErrPhoneAlreadyExists,
 		Message: "phone number is already registered",
 	}
-	ErrUserNotFound       = &respons.AppError{Status: 404, Code: errsCode.ErrUserNotFound, Message: "user not found"}
-	ErrInvalidProfileType = &respons.AppError{Status: 400, Code: errsCode.ErrInvalidProfileType, Message: "user cannot be both provider and consumer at the same time"}
+	ErrUserNotFound              = &respons.AppError{Status: 404, Code: errsCode.ErrUserNotFound, Message: "user not found"}
+	ErrInvalidProfileType        = &respons.AppError{Status: 400, Code: errsCode.ErrInvalidProfileType, Message: "user cannot be both provider and consumer at the same time"}
 	ErrPhoneNotFound             = &respons.AppError{Status: 404, Code: errsCode.ErrPhoneNotFound, Message: "this account not found"}
 	ErrAcountNotActive           = &respons.AppError{Status: 403, Code: errsCode.ErrAcountNotActive, Message: "account is not active"}
 	ErrAcountNotVerify           = &respons.AppError{Status: 403, Code: errsCode.ErrAcountNotVerify, Message: "account is not verified"}
@@ -220,17 +220,54 @@ type ProviderInfo struct {
 }
 
 type ConsumerInfo struct {
-	Name          string  `json:"name"`
-	IdNumber      string  `json:"id_number"`
-	IdImage       string  `json:"id_image,omitempty"`
-	IsDriver      bool    `json:"is_driver"`
-	VehicleNumber *string `json:"vehicle_number,omitempty"`
-	VehicleType   *string `json:"vehicle_type,omitempty"`
-	IsHome        bool    `json:"is_home"`
-	FamilyCount   *int    `json:"family_count,omitempty"`
-	IsBusiness    bool    `json:"is_business"`
-	BusinessName  *string `json:"business_name,omitempty"`
-	BusinessFile  *string `json:"business_file,omitempty"`
+	Name            string  `json:"name"`
+	IdNumber        string  `json:"id_number"`
+	IdImage         string  `json:"id_image,omitempty"`
+	IdImageURL      string  `json:"id_image_url,omitempty"`
+	IsDriver        bool    `json:"is_driver"`
+	VehicleNumber   *string `json:"vehicle_number,omitempty"`
+	VehicleType     *string `json:"vehicle_type,omitempty"`
+	IsHome          bool    `json:"is_home"`
+	FamilyCount     *int    `json:"family_count,omitempty"`
+	IsBusiness      bool    `json:"is_business"`
+	BusinessName    *string `json:"business_name,omitempty"`
+	BusinessFile    *string `json:"business_file,omitempty"`
+	BusinessFileURL string  `json:"business_file_url,omitempty"`
+}
+
+// ---- Admin: user files (encrypted uploads) ----
+
+const (
+	FileTypeIdImage      = "id_image"
+	FileTypeBusinessFile = "business_file"
+)
+
+// UserFileURL returns the admin API path that streams a decrypted user file.
+func UserFileURL(userID, fileType string) string {
+	return "/api/v1/admin/users/" + userID + "/files/" + fileType
+}
+
+type UserFileParams struct {
+	ID       string `uri:"id" binding:"required,uuid"`
+	FileType string `uri:"file_type" binding:"required,oneof=id_image business_file"`
+}
+
+// UserImage is a decrypted file embedded as a data URI.
+type UserImage struct {
+	ContentType string `json:"content_type"`
+	Size        int    `json:"size"`
+	DataURI     string `json:"data_uri"`
+}
+
+type UserImages struct {
+	IdImage      *UserImage `json:"id_image,omitempty"`
+	BusinessFile *UserImage `json:"business_file,omitempty"`
+}
+
+// UserWithImagesResponse is the user detail plus its decrypted images inline.
+type UserWithImagesResponse struct {
+	UserDetailResponse
+	Images UserImages `json:"images"`
 }
 
 func ToUserDetailResponse(user *entities.User) *UserDetailResponse {
@@ -251,6 +288,13 @@ func ToUserDetailResponse(user *entities.User) *UserDetailResponse {
 			IsDriver: c.IsDriver, VehicleNumber: c.VehicleNumber, VehicleType: c.VehicleType,
 			IsHome: c.IsHome, FamilyCount: c.FamilyCount,
 			IsBusiness: c.IsBusiness, BusinessName: c.BusinessName, BusinessFile: c.BusinessFile,
+		}
+		id := user.ID.String()
+		if c.IdImage != "" {
+			res.Consumer.IdImageURL = UserFileURL(id, FileTypeIdImage)
+		}
+		if c.BusinessFile != nil && *c.BusinessFile != "" {
+			res.Consumer.BusinessFileURL = UserFileURL(id, FileTypeBusinessFile)
 		}
 	}
 	return res

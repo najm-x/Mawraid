@@ -1,21 +1,128 @@
 package handler
 
 import (
+	"encoding/base64"
+	"errors"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/najm-x/nova/modules/user/dto"
 	"github.com/najm-x/nova/modules/user/service"
 	"github.com/najm-x/nova/pkg/respons"
+	"github.com/najm-x/nova/pkg/storage"
 )
 
 type UserHandler struct {
 	userService service.UserService
+	uploader    *storage.SecureUploader
 }
 
-func NewUserHandler(userService service.UserService) *UserHandler {
+func NewUserHandler(userService service.UserService, uploader *storage.SecureUploader) *UserHandler {
 	return &UserHandler{
 		userService: userService,
+		uploader:    uploader,
 	}
+}
+
+// GetUserWithImages godoc
+// @Summary      Get user info with decrypted images inline (admin)
+// @Description  Same as GET /admin/users/{id} plus an `images` object holding the decrypted
+// @Description  ID image / business file as base64 data URIs (usable directly in <img src>).
+// @Tags         Admin Users
+// @Produce      json
+// @Param        id   path  string  true  "User ID (UUID)"
+// @Success      200  {object}  respons.Response{data=dto.UserWithImagesResponse}
+// @Failure      400  {object}  respons.Response
+// @Failure      404  {object}  respons.Response
+// @Router       /admin/users/{id}/with-images [get]
+func (h *UserHandler) GetUserWithImages(ctx *gin.Context) {
+	user, err := h.userService.GetUserDetail(ctx.Request.Context(), ctx.Param("id"))
+	if err != nil {
+		_ = ctx.Error(err)
+		return
+	}
+
+	res := dto.UserWithImagesResponse{UserDetailResponse: *user}
+	if c := user.Consumer; c != nil {
+		if res.Images.IdImage, err = h.loadImage(ctx, c.IdImage); err != nil {
+			_ = ctx.Error(err)
+			return
+		}
+		if c.BusinessFile != nil {
+			if res.Images.BusinessFile, err = h.loadImage(ctx, *c.BusinessFile); err != nil {
+				_ = ctx.Error(err)
+				return
+			}
+		}
+	}
+	respons.OK(ctx, res)
+}
+
+// loadImage downloads + decrypts a stored file. A missing key/object yields nil (not an error).
+func (h *UserHandler) loadImage(ctx *gin.Context, key string) (*dto.UserImage, error) {
+	if key == "" {
+		return nil, nil
+	}
+	data, contentType, err := h.uploader.Download(ctx.Request.Context(), key)
+	if err != nil {
+		if errors.Is(err, storage.ErrFileNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &dto.UserImage{
+		ContentType: contentType,
+		Size:        len(data),
+		DataURI:     "data:" + contentType + ";base64," + base64.StdEncoding.EncodeToString(data),
+	}, nil
+}
+
+// GetUserFile godoc
+// @Summary      Stream a user's decrypted file (admin)
+// @Description  Returns the raw decrypted bytes (image/jpeg, image/png, image/webp or application/pdf).
+// @Tags         Admin Users
+// @Produce      image/jpeg,image/png,image/webp,application/pdf
+// @Param        id         path  string  true  "User ID (UUID)"
+// @Param        file_type  path  string  true  "id_image | business_file"
+// @Success      200  {file}    binary
+// @Failure      400  {object}  respons.Response
+// @Failure      404  {object}  respons.Response
+// @Router       /admin/users/{id}/files/{file_type} [get]
+func (h *UserHandler) GetUserFile(ctx *gin.Context) {
+	var p dto.UserFileParams
+	if err := ctx.ShouldBindUri(&p); err != nil {
+		_ = ctx.Error(respons.ErrBadRequest)
+		return
+	}
+
+	user, err := h.userService.GetUserDetail(ctx.Request.Context(), p.ID)
+	if err != nil {
+		_ = ctx.Error(err)
+		return
+	}
+
+	var key string
+	if c := user.Consumer; c != nil {
+		switch p.FileType {
+		case dto.FileTypeIdImage:
+			key = c.IdImage
+		case dto.FileTypeBusinessFile:
+			if c.BusinessFile != nil {
+				key = *c.BusinessFile
+			}
+		}
+	}
+
+	data, contentType, err := h.uploader.Download(ctx.Request.Context(), key)
+	if err != nil {
+		_ = ctx.Error(err)
+		return
+	}
+
+	ctx.Header("Cache-Control", "private, no-store")
+	ctx.Header("X-Content-Type-Options", "nosniff")
+	ctx.Header("Content-Disposition", "inline")
+	ctx.Data(http.StatusOK, contentType, data)
 }
 
 // ListUsers godoc

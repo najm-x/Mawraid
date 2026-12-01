@@ -177,6 +177,13 @@ func (s *userService) ListUsersByStatus(c context.Context, q dto.ListUsersQuery)
 		status = entities.StatusPending
 	}
 
+	if q.Page < 1 {
+		q.Page = 1
+	}
+	if q.PerPage < 1 {
+		q.PerPage = 10
+	}
+
 	users, total, err := s.userRepo.ListUsersByStatus(c, status, q.PerPage, (q.Page-1)*q.PerPage)
 	if err != nil {
 		return nil, nil, err

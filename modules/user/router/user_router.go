@@ -16,6 +16,8 @@ func RegisterUserRoutes(rg *gin.RouterGroup, h *handler.UserHandler) {
 		{
 			adminUsers.GET("", h.ListUsers)
 			adminUsers.GET("/:id", h.GetUser)
+			adminUsers.GET("/:id/with-images", h.GetUserWithImages)
+			adminUsers.GET("/:id/files/:file_type", h.GetUserFile)
 			adminUsers.PATCH("/:id/status", h.ChangeUserStatus)
 		}
 

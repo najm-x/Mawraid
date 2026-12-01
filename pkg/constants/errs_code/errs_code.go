@@ -44,6 +44,7 @@ const (
 	ErrFileTypeInvalid = 1401
 	ErrFileEmpty       = 1402
 	ErrAccountDocs     = 1403
+	ErrFileNotFound    = 1404
 )
 
 const (

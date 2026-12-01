@@ -344,7 +344,7 @@ func TestProviderTypeHandler(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := newMockUserRepo()
 	svc := service.NewUserService(repo)
-	h := handler.NewUserHandler(svc)
+	h := handler.NewUserHandler(svc, nil)
 
 	r := gin.New()
 	r.Use(middleware.ErrorHandler())

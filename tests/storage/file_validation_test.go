@@ -23,6 +23,14 @@ func (m *mockStorage) Put(ctx context.Context, key string, data []byte, contentT
 	return nil
 }
 
+func (m *mockStorage) Get(ctx context.Context, key string) ([]byte, error) {
+	data, ok := m.saved[key]
+	if !ok {
+		return nil, storage.ErrObjectNotFound
+	}
+	return data, nil
+}
+
 func (m *mockStorage) Delete(ctx context.Context, key string) error {
 	delete(m.saved, key)
 	return nil
@@ -69,4 +77,3 @@ func TestFileValidationAndUpload(t *testing.T) {
 		}
 	})
 }
-
