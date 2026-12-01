@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -32,6 +33,12 @@ var (
 		Status:  413,
 		Code:    errsCode.ErrFileTooLarge,
 		Message: "file is too large (max 5MB)",
+	}
+
+	ErrFileNotFound = &respons.AppError{
+		Status:  404,
+		Code:    errsCode.ErrFileNotFound,
+		Message: "file not found",
 	}
 )
 
@@ -100,6 +107,26 @@ func (u *SecureUploader) Upload(ctx context.Context, folder string, fh *multipar
 		return "", err
 	}
 	return objectKey, nil
+}
+
+// Download fetches an object previously stored by Upload, decrypts it and
+// returns the plain bytes together with the detected content type.
+func (u *SecureUploader) Download(ctx context.Context, key string) ([]byte, string, error) {
+	if key == "" {
+		return nil, "", ErrFileNotFound
+	}
+	encrypted, err := u.store.Get(ctx, key)
+	if err != nil {
+		if errors.Is(err, ErrObjectNotFound) {
+			return nil, "", ErrFileNotFound
+		}
+		return nil, "", err
+	}
+	plain, err := crypto.Decrypt(u.key, encrypted)
+	if err != nil {
+		return nil, "", err
+	}
+	return plain, http.DetectContentType(plain), nil
 }
 
 // Delete removes an uploaded object (used for cleanup if later steps fail).

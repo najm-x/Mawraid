@@ -142,7 +142,7 @@ func NewAppContainer(ctx context.Context, cfg *config.Config) (*AppContainer, er
 	// 9. Handlers
 	aHandler := authHandler.NewAuthHandler(aService, oService, uploader)
 	stockHandler := stockHandler.NewStockHandler(sService)
-	uHandler := userHandler.NewUserHandler(uService)
+	uHandler := userHandler.NewUserHandler(uService, uploader)
 	addrHandler := addressHandler.NewAddressHandler(addrService)
 	ordHandler := orderHandler.NewOrderHandler(ordService)
 
